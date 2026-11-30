@@ -108,6 +108,7 @@ add_empty_clonality_columns <- function(variants, method = "not_evaluated") {
 classify_clonality <- function(variants, cfg) {
   clonal_ccf <- cfg_get(cfg, c("clonality", "clonal_ccf_cutoff"), 0.85)
   subclonal_ccf <- cfg_get(cfg, c("clonality", "subclonal_ccf_cutoff"), 0.55)
+  max_ccf <- cfg_get(cfg, c("clonality", "max_plausible_ccf"), 1.2)
   clonal_vaf <- cfg_get(cfg, c("clonality", "clonal_vaf_proxy_cutoff"), 0.30)
   subclonal_vaf <- cfg_get(cfg, c("clonality", "subclonal_vaf_proxy_cutoff"), 0.12)
 
@@ -119,6 +120,11 @@ classify_clonality <- function(variants, cfg) {
   out[has_ccf & variants$ccf_estimate >= clonal_ccf] <- "clonal"
   out[has_ccf & variants$ccf_estimate < clonal_ccf & variants$ccf_estimate > subclonal_ccf] <- "intermediate"
   out[has_ccf & variants$ccf_estimate <= subclonal_ccf] <- "subclonal"
+  # CCF is a cell fraction: estimates well above 1 mean the VAF cannot be
+  # explained by a somatic mutation at the given purity/copy number (e.g. a
+  # germline variant passing as somatic, or underestimated purity). Do not
+  # report these as clonal.
+  out[has_ccf & variants$ccf_estimate > max_ccf] <- "incompatible_with_purity_cn"
 
   out[has_vaf_proxy & variants$vaf >= clonal_vaf] <- "clonal_like_high_vaf"
   out[has_vaf_proxy & variants$vaf < clonal_vaf & variants$vaf > subclonal_vaf] <- "intermediate_vaf"
@@ -136,6 +142,9 @@ add_clonality_clusters <- function(variants, cfg) {
   somatic_ok <- variants$final_class %in% c("high_confidence_somatic", "probable_somatic")
   cluster_value <- ifelse(!is.na(variants$ccf_capped), variants$ccf_capped, variants$vaf)
   eligible <- somatic_ok & !is.na(cluster_value)
+  if ("clonality_class" %in% names(variants)) {
+    eligible <- eligible & variants$clonality_class != "incompatible_with_purity_cn"
+  }
 
   for (sid in unique(variants$sample_id[eligible])) {
     idx <- which(eligible & variants$sample_id == sid)
@@ -189,7 +198,9 @@ build_clonality_summary <- function(variants) {
   somatic_classes <- c("high_confidence_somatic", "probable_somatic")
   out <- dt[, .(
     n_somatic_variants = sum(final_class %in% somatic_classes, na.rm = TRUE),
-    n_clonality_evaluable = sum(final_class %in% somatic_classes & clonality_class != "not_evaluable", na.rm = TRUE),
+    n_clonality_evaluable = sum(final_class %in% somatic_classes &
+                                  !clonality_class %in% c("not_evaluable", "incompatible_with_purity_cn"), na.rm = TRUE),
+    n_ccf_incompatible = sum(final_class %in% somatic_classes & clonality_class == "incompatible_with_purity_cn", na.rm = TRUE),
     n_clonal = sum(clonality_class %in% c("clonal", "clonal_like_high_vaf"), na.rm = TRUE),
     n_intermediate = sum(clonality_class %in% c("intermediate", "intermediate_vaf"), na.rm = TRUE),
     n_subclonal = sum(clonality_class %in% c("subclonal", "subclonal_like_low_vaf"), na.rm = TRUE),
@@ -201,9 +212,14 @@ build_clonality_summary <- function(variants) {
   ), by = .(sample_id, tumor_type)]
   out[, clonal_fraction := ifelse(n_clonality_evaluable > 0, n_clonal / n_clonality_evaluable, NA_real_)]
   out[, subclonal_fraction := ifelse(n_clonality_evaluable > 0, n_subclonal / n_clonality_evaluable, NA_real_)]
+  out[, ccf_incompatible_fraction := ifelse(n_somatic_variants > 0, n_ccf_incompatible / n_somatic_variants, NA_real_)]
   out[, limitation := ifelse(grepl("vaf_proxy_no_purity", clonality_methods %||% ""),
                              "No purity was available; clonality classes are VAF-proxy labels, not CCF estimates.",
                              "CCF interpretation depends on purity, copy number, and mutation multiplicity accuracy.")]
+  out[n_ccf_incompatible > 0, limitation := paste0(
+    limitation, " ", round(100 * ccf_incompatible_fraction, 1),
+    "% of somatic candidates have CCF above the plausible maximum (incompatible with purity/copy number:",
+    " possible germline variants or underestimated purity); they are excluded from clonal/subclonal counts.")]
   as.data.frame(out)
 }
 

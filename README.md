@@ -229,7 +229,12 @@ Auxiliary modules are summarized in `tables/module_status.tsv`:
   `copy_number_file`, e.g. PURPLE `<sample>.purple.cnv.somatic.tsv`); each
   somatic candidate takes the total copy number of the segment containing it,
   falling back to copy-neutral (`clonality.default_total_cn`) when no segment
-  matches. `copy_number_source` records which was used.
+  matches. `copy_number_source` records which was used. CCF estimates above
+  `clonality.max_plausible_ccf` (default 1.2) cannot be explained by a somatic
+  mutation at that purity/copy number (possible germline variant or
+  underestimated purity); they are labelled `incompatible_with_purity_cn`,
+  excluded from clonal/subclonal counts and clustering, and counted in
+  `n_ccf_incompatible` of `clonality_summary.tsv`.
 - Ancestry requires a user-supplied AIMs panel and is experimental,
   non-diagnostic, and never used to identify race or ethnicity.
 - ML requires human-reviewed labels and an explicitly activated model. ML

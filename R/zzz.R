@@ -34,5 +34,6 @@ utils::globalVariables(c(
   "n_tmb_countable", "purity_used", "subclonal_fraction", "tmb_countable",
   "tmb_mut_per_mb",
   "seg_chrom", "seg_start", "seg_end", "q_chrom", "q_pos", "i.row_i",
-  "x.total_cn", "x.minor_cn", "x.major_cn", "copy_number_source"
+  "x.total_cn", "x.minor_cn", "x.major_cn", "copy_number_source",
+  "n_ccf_incompatible", "ccf_incompatible_fraction", "n_somatic_variants"
 ))

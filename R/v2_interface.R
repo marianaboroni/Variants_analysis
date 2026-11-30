@@ -110,6 +110,7 @@ tumoronly_default_config <- function() {
       normal_cn = 2,
       clonal_ccf_cutoff = 0.85,
       subclonal_ccf_cutoff = 0.55,
+      max_plausible_ccf = 1.2,
       clonal_vaf_proxy_cutoff = 0.30,
       subclonal_vaf_proxy_cutoff = 0.12,
       min_variants_for_clustering = 10,

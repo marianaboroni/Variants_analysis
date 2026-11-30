@@ -307,6 +307,14 @@ build_v2_warning_table <- function(variants, cfg) {
         "Clonality module used VAF-proxy classes for at least one variant because purity was unavailable.",
         sum(variants$clonality_method == "vaf_proxy_no_purity", na.rm = TRUE))
   }
+  if ("clonality_class" %in% names(variants) &&
+      any(variants$clonality_class == "incompatible_with_purity_cn", na.rm = TRUE)) {
+    add("W_CLONALITY_CCF_INCOMPATIBLE", "warning",
+        paste("Some somatic candidates have CCF above clonality.max_plausible_ccf, i.e. a VAF that purity and",
+              "copy number cannot explain (possible germline variants or underestimated purity);",
+              "they are labelled incompatible_with_purity_cn instead of clonal."),
+        sum(variants$clonality_class == "incompatible_with_purity_cn", na.rm = TRUE))
+  }
   if ("ml_status" %in% names(variants) &&
       any(variants$ml_status == "not_evaluable_no_active_model", na.rm = TRUE)) {
     add("W_ML_NO_ACTIVE_MODEL", "warning",

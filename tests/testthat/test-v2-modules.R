@@ -122,6 +122,32 @@ test_that("sample metadata carries copy_number_file, resolving relative paths", 
   expect_equal(out$tumor_purity[1:2], c(0.62, 0.40))
 })
 
+test_that("CCF above the plausible maximum is flagged instead of called clonal", {
+  v <- data.frame(
+    sample_id = "S1", tumor_type = "HGSOC",
+    final_class = rep("high_confidence_somatic", 3),
+    # CCF = vaf * (p * 2 + (1 - p) * 2) / p  ->  1.0, 1.1, 5.0
+    vaf = c(0.40, 0.44, 0.50),
+    tumor_purity = c(0.80, 0.80, 0.20),
+    stringsAsFactors = FALSE
+  )
+  res <- add_clonality_estimates(v, tumoronly_default_config())
+  expect_equal(res$variants$clonality_class, c("clonal", "clonal", "incompatible_with_purity_cn"))
+  expect_equal(res$variants$ccf_estimate[3], 5)
+  s <- res$summary
+  expect_equal(s$n_ccf_incompatible, 1)
+  expect_equal(s$n_clonality_evaluable, 2)
+  expect_equal(s$n_clonal, 2)
+  expect_equal(s$clonal_fraction, 1)
+  expect_equal(s$ccf_incompatible_fraction, 1 / 3)
+  expect_match(s$limitation, "33.3% of somatic candidates have CCF above the plausible maximum")
+
+  cfg <- tumoronly_default_config()
+  cfg$clonality$max_plausible_ccf <- 1.05
+  res2 <- add_clonality_estimates(v, cfg)
+  expect_equal(res2$variants$clonality_class[2], "incompatible_with_purity_cn")
+})
+
 test_that("ML module degrades explicitly when no active model is available", {
   v <- module_variants()
   cfg <- tumoronly_default_config()
